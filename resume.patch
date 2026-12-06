@@ -1,0 +1,147 @@
+diff --git a/pretrain.py b/pretrain.py
+index 78a6129..e0a5bf9 100644
+--- a/pretrain.py
++++ b/pretrain.py
+@@ -89,6 +89,11 @@ class PretrainConfig(pydantic.BaseModel):
+ 
+     wandb_offline: bool = False # If True, run wandb in offline mode
+ 
++    # Resume (needs +load_checkpoint=<.../step_N/checkpoint.pt> written by this version of the code):
++    # also restores the step counter, optimizer states and the data order, and continues after
++    # the last completed eval interval. Keep DISABLE_COMPILE the same as in the interrupted run.
++    resume: bool = False
++
+ @dataclass
+ class TrainState:
+     model: nn.Module
+@@ -100,9 +105,9 @@ class TrainState:
+     total_steps: int
+ 
+ 
+-def create_dataloader(config: PretrainConfig, split: str, rank: int, world_size: int, **kwargs):
++def create_dataloader(config: PretrainConfig, split: str, rank: int, world_size: int, seed_offset: int = 0, **kwargs):
+     dataset = PuzzleDataset(PuzzleDatasetConfig(
+-        seed=config.seed,
++        seed=config.seed + seed_offset,
+         dataset_paths=config.data_paths_test if len(config.data_paths_test)>0 and split=="test" else config.data_paths,
+         rank=rank,
+         num_replicas=world_size,
+@@ -241,7 +246,7 @@ def init_train_state(config: PretrainConfig, train_metadata: PuzzleDatasetMetada
+     )
+ 
+ 
+-def save_train_state(config: PretrainConfig, train_state: TrainState, ema_helper=None):
++def save_train_state(config: PretrainConfig, train_state: TrainState, ema_helper=None, iters_done: Optional[int] = None):
+     if config.checkpoint_path is None:
+         return
+ 
+@@ -257,6 +262,7 @@ def save_train_state(config: PretrainConfig, train_state: TrainState, ema_helper
+     # Save complete checkpoint
+     checkpoint = {
+         'step': train_state.step,
++        'iters_done': iters_done,  # completed train/eval iterations; used by resume
+         'config': config,
+         'model': train_state.model.state_dict(),
+         'puzzle_emb': train_state.model.model.puzzle_emb.state_dict(),
+@@ -298,6 +304,46 @@ def load_checkpoint(model: nn.Module, config: PretrainConfig):
+         model.load_state_dict(state_dict, assign=True)
+ 
+ 
++def read_resume_checkpoint(config: PretrainConfig, total_iters: int):
++    """Load the checkpoint to resume from (on CPU) and return it with the number of completed iterations."""
++    assert config.load_checkpoint is not None, "resume=True needs +load_checkpoint=<path to checkpoint.pt>"
++    checkpoint = torch.load(config.load_checkpoint, map_location="cpu", weights_only=False)
++    assert checkpoint.get('iters_done') is not None, (
++        "This checkpoint has no 'iters_done': it was not written by the resume-enabled pretrain.py")
++    assert 0 < checkpoint['iters_done'] <= total_iters, (
++        f"iters_done={checkpoint['iters_done']} does not fit epochs/eval_interval of this run (total_iters={total_iters})")
++    return checkpoint, int(checkpoint['iters_done'])
++
++
++def restore_training_state(train_state: TrainState, checkpoint: dict, world_size: int):
++    """Restore the step counter (the lr schedule depends on it) and the optimizer states."""
++    saved = checkpoint['optimizer']
++    assert len(saved) == len(train_state.optimizers), \
++        f"checkpoint has {len(saved)} optimizers, this run has {len(train_state.optimizers)}"
++    train_state.step = int(checkpoint['step'])
++    for optim, state_dict in zip(train_state.optimizers, saved):
++        optim.load_state_dict(state_dict)
++        for param_group in optim.param_groups:
++            if 'world_size' in param_group:  # sparse puzzle-embedding optimizer
++                param_group['world_size'] = world_size
++
++
++def opt_step_counter(optimizers):
++    """Largest per-parameter step counter in the optimizer states ('na' if none is found). Diagnostic only."""
++    best = None
++    for optim in optimizers:
++        for param_state in optim.state.values():
++            if isinstance(param_state, dict):
++                for key, value in param_state.items():
++                    if 'step' in str(key).lower():
++                        try:
++                            value = int(value)
++                        except Exception:
++                            continue
++                        best = value if best is None else max(best, value)
++    return 'na' if best is None else best
++
++
+ def compute_lr(base_lr: float, config: PretrainConfig, train_state: TrainState):
+     return cosine_schedule_with_warmup_lr_lambda(
+         current_step=train_state.step,
+@@ -616,7 +662,14 @@ def launch(hydra_config: DictConfig):
+ 
+     assert config.epochs % train_epochs_per_iter == 0, "Eval interval must be a divisor of total epochs."
+ 
+-    train_loader, train_metadata = create_dataloader(config, "train", test_set_mode=False, epochs_per_iter=train_epochs_per_iter, global_batch_size=config.global_batch_size, rank=RANK, world_size=WORLD_SIZE)
++    # Resume: the dataset shuffles with seed + (number of iterations it has served), so a fresh loader
++    # started with seed + start_iter serves iteration start_iter + 1 with the seed the uninterrupted
++    # run would have used, instead of replaying the first data order.
++    resume_checkpoint, start_iter = None, 0
++    if config.resume:
++        resume_checkpoint, start_iter = read_resume_checkpoint(config, total_iters)
++
++    train_loader, train_metadata = create_dataloader(config, "train", test_set_mode=False, epochs_per_iter=train_epochs_per_iter, global_batch_size=config.global_batch_size, rank=RANK, world_size=WORLD_SIZE, seed_offset=start_iter)
+     try:
+         eval_loader,  eval_metadata  = create_dataloader(config, "test", test_set_mode=True, epochs_per_iter=1, global_batch_size=config.global_batch_size, rank=RANK, world_size=WORLD_SIZE)
+     except:
+@@ -635,6 +688,12 @@ def launch(hydra_config: DictConfig):
+ 
+     # Train state
+     train_state = init_train_state(config, train_metadata, rank=RANK, world_size=WORLD_SIZE)
++    if resume_checkpoint is not None:
++        restore_training_state(train_state, resume_checkpoint, world_size=WORLD_SIZE)
++        if RANK == 0:
++            print(f"RESUME step={train_state.step} iters_done={start_iter} total_iters={total_iters} "
++                  f"seed_offset={start_iter} opt_steps={opt_step_counter(train_state.optimizers)}")
++        del resume_checkpoint
+ 
+     # Progress bar and logger
+     progress_bar = None
+@@ -659,7 +718,7 @@ def launch(hydra_config: DictConfig):
+     
+ 
+     # Training Loop
+-    for _iter_id in range(total_iters):
++    for _iter_id in range(start_iter, total_iters):
+         print (f"[Rank {RANK}, World Size {WORLD_SIZE}]: Epoch {_iter_id * train_epochs_per_iter}")
+ 
+         ############ Train Iter
+@@ -705,9 +764,14 @@ def launch(hydra_config: DictConfig):
+             ############ Checkpointing
+             if RANK == 0:
+                 print("SAVE CHECKPOINT")
+-            if RANK == 0 and (config.checkpoint_every_eval or (_iter_id == total_iters - 1)):
++            saved = RANK == 0 and (config.checkpoint_every_eval or (_iter_id == total_iters - 1))
++            if saved:
+                 # Save regular model weights (not EMA) + EMA helper state
+-                save_train_state(config, train_state, ema_helper if config.ema else None)
++                save_train_state(config, train_state, ema_helper if config.ema else None, iters_done=_iter_id + 1)
++            if RANK == 0:
++                lr_now = compute_lr(config.lr, config, train_state)
++                print(f"ITER_DONE iter={_iter_id + 1} step={train_state.step} lr={lr_now:.10e} "
++                      f"opt_steps={opt_step_counter(train_state.optimizers)} saved={int(saved)}")
+ 
+             if config.ema:
+                 del train_state_eval
