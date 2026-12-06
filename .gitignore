@@ -9,4 +9,5 @@
 .idea/
 .vscode/
 *.egg-info/
-.env!logs/*.log
+.env
+!logs/*.log
