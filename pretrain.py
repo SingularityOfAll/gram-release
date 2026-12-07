@@ -775,6 +775,9 @@ def launch(hydra_config: DictConfig):
             if RANK == 0 and metrics is not None:
                 wandb.log(metrics, step=train_state.step)
                 
+            if RANK == 0 and metrics is not None:
+                print(f"EVAL_METRICS step={train_state.step} {metrics}")
+
             ############ Checkpointing
             if RANK == 0:
                 print("SAVE CHECKPOINT")
