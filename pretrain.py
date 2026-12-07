@@ -273,7 +273,9 @@ def save_train_state(config: PretrainConfig, train_state: TrainState, ema_helper
     if ema_helper is not None:
         checkpoint['ema'] = ema_helper.state_dict()
 
-    torch.save(checkpoint, os.path.join(step_dir, 'checkpoint.pt'))
+    tmp_path = os.path.join(step_dir, 'checkpoint.pt.tmp')
+    torch.save(checkpoint, tmp_path)
+    os.replace(tmp_path, os.path.join(step_dir, 'checkpoint.pt'))  # atomic: never leaves a half-written file
     print(f"Saved checkpoint to {step_dir}")
     if ema_helper is not None:
         print(f"  ✓ Saved EMA helper state")
@@ -668,13 +670,19 @@ def launch(hydra_config: DictConfig):
     resume_checkpoint, start_iter = None, 0
     if config.resume:
         resume_checkpoint, start_iter = read_resume_checkpoint(config, total_iters)
+        _s = config.seed + RANK + start_iter
+        random.seed(_s)
+        np.random.seed(_s)
+        torch.manual_seed(_s)
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(_s)
 
     train_loader, train_metadata = create_dataloader(config, "train", test_set_mode=False, epochs_per_iter=train_epochs_per_iter, global_batch_size=config.global_batch_size, rank=RANK, world_size=WORLD_SIZE, seed_offset=start_iter)
     try:
         eval_loader,  eval_metadata  = create_dataloader(config, "test", test_set_mode=True, epochs_per_iter=1, global_batch_size=config.global_batch_size, rank=RANK, world_size=WORLD_SIZE)
-    except:
-        print("NO EVAL DATA FOUND")
-        eval_loader = eval_metadata = None
+    except Exception as e:
+        print(f"NO EVAL DATA FOUND: {e}")
+        raise
 
     try:
         evaluators = create_evaluators(
@@ -684,6 +692,8 @@ def launch(hydra_config: DictConfig):
         )
     except Exception as e:
         print(f"No evaluator found: {e}")
+        if len(config.evaluators) > 0:
+            raise
         evaluators = []
 
     # Train state
@@ -725,7 +735,11 @@ def launch(hydra_config: DictConfig):
         if RANK == 0:
             print("TRAIN")
         train_state.model.train()
+        _first_batch = True
         for set_name, batch, global_batch_size in train_loader:
+            if _first_batch and RANK == 0:
+                print(f"BATCH_HASH iter={_iter_id + 1} {sum(int(v.long().sum()) for v in batch.values())}")
+                _first_batch = False
             metrics = train_batch(config, train_state, batch, global_batch_size, rank=RANK, world_size=WORLD_SIZE)
 
             if RANK == 0 and metrics is not None:
