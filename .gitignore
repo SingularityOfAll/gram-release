@@ -11,3 +11,6 @@
 *.egg-info/
 .env
 !logs/*.log
+data_tiny/
+test_runs/
+*.bak
