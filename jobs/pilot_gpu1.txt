@@ -1,0 +1,2 @@
+# HRM keeps its official defaults (2 and 2 cycles, 4 + 4 layers), only the shared training overrides are set.
+hrm_nq | DISABLE_COMPILE=1 python pretrain.py arch=hrm seed=42 global_batch_size=96 data_paths="[data/nqueens-8]" evaluators="[]" epochs=4 eval_interval=1 lr=1e-4 puzzle_emb_lr=1e-4 weight_decay=1.0 puzzle_emb_weight_decay=1.0 ema=True wandb_offline=True +run_name=pilot_hrm +checkpoint_path=pilot_ckpt/hrm

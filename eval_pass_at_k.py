@@ -269,6 +269,10 @@ def main():
                        help='Only visualize puzzles with multiple unique samples')
     parser.add_argument('--enable_logging', action='store_true',
                        help='Enable per-puzzle logging for graph coloring (slower)')
+    parser.add_argument('--noise_scale', type=float, default=1.0,
+                       help='GRAM only: multiply the learned noise std at test time (ablation A1). 1.0 = trained model')
+    parser.add_argument('--trm_random_init', action='store_true',
+                       help='TRM only: sample the initial latent states from N(0,1) at test time (Table 3b variant)')
     args = parser.parse_args()
 
     # Load checkpoint and config
@@ -491,6 +495,22 @@ def main():
         ema_helper.load_state_dict(state_dict)
         ema_helper.ema(model)  # Apply EMA parameters to model
 
+    # A1: rescale the learned noise (VariationalLayer.noise_scale, GRAM only)
+    if args.noise_scale != 1.0:
+        scaled = [m for m in model.modules() if hasattr(m, 'noise_scale')]
+        assert len(scaled) > 0, "--noise_scale needs a GRAM model (no VariationalLayer found)"
+        for m in scaled:
+            m.noise_scale = args.noise_scale
+        if rank == 0:
+            print(f"  Noise scale set to {args.noise_scale} on {len(scaled)} variational layer(s)")
+
+    # TRM variant: fixed-init checkpoint, random initial state at test time (train/test mismatch)
+    if args.trm_random_init:
+        assert hasattr(model.model.config, 'sample_init'), "--trm_random_init needs a TRM model"
+        model.model.config.sample_init = True  # reset_carry reads this flag at run time
+        if rank == 0:
+            print("  TRM initial states sampled from N(0,1) at test time")
+
     model.eval()
 
     # Ensure all parameters and buffers are on device
@@ -681,6 +701,8 @@ def main():
             f.write(f"Timestamp: {timestamp}\n")
             f.write(f"Num samples: {args.num_samples}\n")
             f.write(f"Temperature: {args.temperature}\n")
+            f.write(f"Noise scale: {args.noise_scale}\n")
+            f.write(f"TRM random init: {args.trm_random_init}\n")
             f.write(f"Max H-cycles: {args.max_h_cycles if args.max_h_cycles else 'unlimited'}\n")
             f.write(f"Eval data: {data_paths}\n")
             f.write("\n" + "=" * 60 + "\n")

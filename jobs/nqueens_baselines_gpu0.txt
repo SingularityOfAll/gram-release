@@ -1,0 +1,4 @@
+# PROVISIONAL: epochs=450 is the proposal's value, fix it after the pilot (steps = epochs * train examples / 96).
+# After a session limit, add a resume job (same arguments plus the two flags below) and queue it again:
+#   trm_nq_resume | python pretrain.py <same arguments as trm_nq> resume=True +load_checkpoint=checkpoints/trm_nq/step_<N>/checkpoint.pt
+trm_nq | python pretrain.py arch=trm arch.L_layers=2 arch.H_cycles=3 arch.L_cycles=4 seed=42 global_batch_size=96 data_paths="[data/nqueens-8]" evaluators="[]" epochs=450 eval_interval=50 lr=1e-4 puzzle_emb_lr=1e-4 weight_decay=1.0 puzzle_emb_weight_decay=1.0 ema=True checkpoint_every_eval=True wandb_offline=True +run_name=trm_nq +checkpoint_path=checkpoints/trm_nq
