@@ -17,7 +17,6 @@ Produced by the Dec 6–9 completion notebook (Kaggle, T4 x2, 2026-12-09). Code:
 | 6 | `HF_TOKEN` exported, no "unauthenticated" warning | PASS | `ledger/` |
 | 7a | Start + kill after 2nd checkpoint + resume, `check_resume.py` passes: sudoku_extreme, graph_coloring, sudoku_generation | PASS | `08_audit_resume/` |
 | 7b–e | TRM starts on graph colouring; W&B `exact_accuracy` curve logged; N-Queens validity cross-check; command queue drafted | PASS | `08_audit_resume/`, `09_command_queue_drafts/` |
-| – | Literature-review bullet | NOT in this folder (manual) | |
 
 ## Key numbers
 
