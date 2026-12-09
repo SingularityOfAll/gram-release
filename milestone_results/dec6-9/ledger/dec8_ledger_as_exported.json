@@ -1,0 +1,97 @@
+{
+ "6. HF_TOKEN exported, no 'unauthenticated' warning": {
+  "ok": true,
+  "detail": "source: Kaggle secret HF_TOKEN; account: SingularityOfAll; warning seen: False",
+  "t": "2026-12-09 06:02:24"
+ },
+ "2a. core datasets match the expected sizes and pass check_datasets": {
+  "ok": true,
+  "detail": "N-Queens 7,224/1,240, graph colouring 7,002/255, Sudoku generation 50,000/10,000",
+  "t": "2026-12-09 06:04:40"
+ },
+ "2b. N-Queens build is bit-reproducible with PYTHONHASHSEED=0": {
+  "ok": true,
+  "detail": "ordered hash depends on PYTHONHASHSEED (set iteration order); content hash does not. Use PYTHONHASHSEED=0 in build_datasets.sh on every platform.",
+  "t": "2026-12-09 06:04:49"
+ },
+ "1a. Sudoku-Extreme real build passes check_datasets (no SKIP)": {
+  "ok": true,
+  "detail": "1,001,000 train rows, 1,000 groups, sha256[:16]=892528f18d89aa05",
+  "t": "2026-12-09 06:07:52"
+ },
+ "1b. Sudoku-Extreme test subset + no train/test leakage": {
+  "ok": true,
+  "detail": "subset sha256[:16]=32c41b3f86824270",
+  "t": "2026-12-09 06:11:01"
+ },
+ "1c. Sudoku-Extreme GRAM K=6 timed (and TRM K=6)": {
+  "ok": true,
+  "detail": "GRAM 2.105 s/step compile off, 10.0 steps/epoch",
+  "t": "2026-12-09 06:57:34"
+ },
+ "4b. compile on/off timing for GRAM, TRM, HRM": {
+  "ok": true,
+  "detail": "compile-on runs that finished: ['gram_nq', 'trm_nq', 'hrm_nq', 'gram_se_k6', 'trm_se_k6']; faster mode: {'gram_nq': 'off', 'trm_nq': 'off', 'hrm_nq': 'off', 'gram_se_k6': 'off', 'trm_se_k6': 'off'}",
+  "t": "2026-12-09 06:57:34"
+ },
+ "2. A2 value-head selector tested": {
+  "ok": true,
+  "detail": "selector check (evaluator vs offline) pass=True; value head trained/logged=True; clear error without head=True",
+  "t": "2026-12-09 07:45:09"
+ },
+ "3. A3 single-label set built from the real data: 4,376 rows, verify passes": {
+  "ok": true,
+  "detail": "7,224 examples / 4,376 unique inputs -> 4,376; test split unchanged (1,240)",
+  "t": "2026-12-09 07:45:29"
+ },
+ "3b. both trainers start on the single-label dataset": {
+  "ok": true,
+  "detail": "",
+  "t": "2026-12-09 07:48:22"
+ },
+ "4a. A1: alpha=1 equals unpatched; alpha=0 gives one sample; diversity grows with alpha": {
+  "ok": true,
+  "detail": "layer test=True; bit-identical to unpatched=True; alpha=0 -> 1 unique, diversity monotone=True",
+  "t": "2026-12-09 07:59:57"
+ },
+ "5. A4 check reads train metrics: core logs train/kl_loss, A4 does not, both log prior_sigma": {
+  "ok": false,
+  "detail": "core check rc=0, A4 check rc=1, structure=True, config=True",
+  "t": "2026-12-09 08:02:52"
+ },
+ "7a. sudoku_extreme: starts, is killed after its 2nd checkpoint, resumes, check_resume passes": {
+  "ok": true,
+  "detail": "check_resume.py passed",
+  "t": "2026-12-09 08:12:32"
+ },
+ "7a. graph_coloring: starts, is killed after its 2nd checkpoint, resumes, check_resume passes": {
+  "ok": true,
+  "detail": "check_resume.py passed",
+  "t": "2026-12-09 08:16:22"
+ },
+ "7a. sudoku_generation: starts, is killed after its 2nd checkpoint, resumes, check_resume passes": {
+  "ok": true,
+  "detail": "check_resume.py passed",
+  "t": "2026-12-09 08:24:41"
+ },
+ "7b. TRM starts on graph colouring (tiny run)": {
+  "ok": true,
+  "detail": "exit 0",
+  "t": "2026-12-09 08:25:15"
+ },
+ "7c. in-training exact_accuracy curve is logged to W&B (eval points + train)": {
+  "ok": true,
+  "detail": "read from the offline W&B run files, not from the printed log",
+  "t": "2026-12-09 08:26:22"
+ },
+ "7d. N-Queens validity / clue-consistent accuracy reproduced independently on real eval samples": {
+  "ok": true,
+  "detail": "evaluator exact == valid-only: True; == clue-consistent valid: True",
+  "t": "2026-12-09 08:26:22"
+ },
+ "7e. command queue drafted (jobs/draft_nq450_gpu*.txt, jobs/COMMANDS_DRAFT.sh)": {
+  "ok": true,
+  "detail": "drafts only; confirm epochs/compile mode on Dec 10-12",
+  "t": "2026-12-09 08:26:27"
+ }
+}

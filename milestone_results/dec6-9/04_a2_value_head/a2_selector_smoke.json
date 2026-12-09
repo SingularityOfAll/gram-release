@@ -1,0 +1,42 @@
+{
+ "5": {
+  "puzzles": 48,
+  "per_sample_exact": 0.0,
+  "random_pick_exact": 0.0,
+  "majority_exact": 0.0,
+  "majority_token": 0.09284979477524757,
+  "oracle_exact": 0.0,
+  "value_best_exact": 0.0,
+  "value_best_token": 0.09542181141053636
+ },
+ "10": {
+  "puzzles": 48,
+  "per_sample_exact": 0.0,
+  "random_pick_exact": 0.0,
+  "majority_exact": 0.0,
+  "majority_token": 0.09284979477524757,
+  "oracle_exact": 0.0,
+  "value_best_exact": 0.0,
+  "value_best_token": 0.09284979446480672
+ },
+ "20": {
+  "puzzles": 48,
+  "per_sample_exact": 0.0,
+  "random_pick_exact": 0.0,
+  "majority_exact": 0.0,
+  "majority_token": 0.09284979477524757,
+  "oracle_exact": 0.0,
+  "value_best_exact": 0.0,
+  "value_best_token": 0.09542181094487508
+ },
+ "value_head": {
+  "mean": 0.473005052190274,
+  "std": 0.033254706401169294,
+  "min": 0.37662312388420105,
+  "max": 0.5708098411560059,
+  "mean_when_correct": NaN,
+  "mean_when_wrong": 0.473005052190274,
+  "auroc_exact": NaN,
+  "corr_with_token_acc": 0.06676801809347069
+ }
+}

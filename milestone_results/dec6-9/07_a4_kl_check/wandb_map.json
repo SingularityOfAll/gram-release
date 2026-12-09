@@ -1,0 +1,14 @@
+{
+ "gram_nq_off": "wandb/offline-run-20261209_061117-75mri273",
+ "trm_nq_off": "wandb/offline-run-20261209_061439-7j15elne",
+ "hrm_nq_off": "wandb/offline-run-20261209_061756-oqlcrvad",
+ "gram_se_k6_off": "wandb/offline-run-20261209_062059-kw4ljfx9",
+ "trm_se_k6_off": "wandb/offline-run-20261209_062614-x50d8dkw",
+ "gram_nq_on": "wandb/offline-run-20261209_063119-euiieys4",
+ "trm_nq_on": "wandb/offline-run-20261209_063614-1t09lsv0",
+ "hrm_nq_on": "wandb/offline-run-20261209_064044-6iyghkj0",
+ "gram_se_k6_on": "wandb/offline-run-20261209_064517-r7ohcl30",
+ "trm_se_k6_on": "wandb/offline-run-20261209_065142-7v04miho",
+ "a4_core": "wandb/offline-run-20261209_080002-wpmius8t",
+ "a4_noposterior": "wandb/offline-run-20261209_080128-65jsefms"
+}

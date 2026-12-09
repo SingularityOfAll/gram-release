@@ -1,0 +1,10 @@
+built: 2026-12-09T06:04:39Z
+gram-release commit: dce67f750fc7b220c46c263adfd68de2b02bcdb1
+Python 3.13.16
+numpy 2.1.3
+
+# Sudoku-Extreme (dec8 notebook, 2026-12-09T06:11:01Z)
+command: python tools/dec8_seeded_run.py 42 dataset/build_sudoku_dataset.py --output-dir data/sudoku-extreme-1k-aug-1000 --subsample-size 1000 --num-aug 1000
+rng seed (python+numpy): 42
+check_datasets sha256[:16]: 892528f18d89aa05
+test subset: python tools/make_sudoku_test_subset.py --src data/sudoku-extreme-1k-aug-1000 --dst data/sudoku-extreme-1k-aug-1000-test1k --n 1000 --seed 42  sha256[:16]: 32c41b3f86824270
