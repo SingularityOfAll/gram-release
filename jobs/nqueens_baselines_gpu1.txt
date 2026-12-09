@@ -1,0 +1,1 @@
+hrm_nq | python pretrain.py arch=hrm seed=42 global_batch_size=96 data_paths="[data/nqueens-8]" evaluators="[]" epochs=450 eval_interval=50 lr=1e-4 puzzle_emb_lr=1e-4 weight_decay=1.0 puzzle_emb_weight_decay=1.0 ema=True checkpoint_every_eval=True wandb_offline=True +run_name=hrm_nq +checkpoint_path=checkpoints/hrm_nq

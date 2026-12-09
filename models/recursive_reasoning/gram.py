@@ -72,6 +72,11 @@ class GenerativeRecursiveReasoningModelConfig(BaseModel):
     # Decoder parameters
     use_mlp_lm_head: bool = False  # Use MLP decoder (SwiGLU) instead of linear projection
 
+    # Ablation A4: train with noise from the prior only (no posterior network, no KL term)
+    no_posterior: bool = False
+    # Also log the mean prior sigma at each intermediate noise injection (metrics prior_sigma_mid{i})
+    log_sigma: bool = False
+
     # Value head parameters
     use_value_head: bool = False  # Add value head to predict current state accuracy
 
@@ -85,11 +90,15 @@ class GenerativeRecursiveReasoningModelConfig(BaseModel):
 class VariationalLayer(nn.Module):
     """Variational layer with optional MLP encoders"""
     def __init__(self, hidden_size: int, latent_dim: int, vocab_size: int, use_mlp: bool = False, expansion: float = 2.0,
-                 fix_mu: bool = False, fix_std: bool = False, posterior_y_dim: int = None):
+                 fix_mu: bool = False, fix_std: bool = False, posterior_y_dim: int = None,
+                 no_posterior: bool = False):
         super().__init__()
         self.use_mlp = use_mlp
         self.fix_mu = fix_mu
         self.fix_std = fix_std
+        self.no_posterior = no_posterior
+        # Test-time multiplier on the learned std (ablation A1). 1.0 = the trained model.
+        self.noise_scale = 1.0
         # posterior_y_dim: dimension of y input for posterior (default: vocab_size, or hidden_size for patchify)
         self.posterior_y_dim = posterior_y_dim if posterior_y_dim is not None else vocab_size
 
@@ -98,7 +107,8 @@ class VariationalLayer(nn.Module):
             self.prior_mlp = SwiGLU(hidden_size, expansion, out_dim=2 * latent_dim)
 
             # Posterior: q(z|x, y) - MLP encoder outputs 2*latent_dim (mu and logvar)
-            self.post_mlp = SwiGLU(hidden_size + self.posterior_y_dim, expansion, out_dim=2 * latent_dim)
+            if not no_posterior:
+                self.post_mlp = SwiGLU(hidden_size + self.posterior_y_dim, expansion, out_dim=2 * latent_dim)
 
             # Project z back to hidden_size
             self.z_proj = nn.Linear(latent_dim, hidden_size)
@@ -108,14 +118,15 @@ class VariationalLayer(nn.Module):
             self.prior_logvar = nn.Linear(hidden_size, latent_dim)
 
             # Posterior: q(z|x, y) - Linear projection
-            self.post_mu = nn.Linear(hidden_size + self.posterior_y_dim, latent_dim)
-            self.post_logvar = nn.Linear(hidden_size + self.posterior_y_dim, latent_dim)
+            if not no_posterior:
+                self.post_mu = nn.Linear(hidden_size + self.posterior_y_dim, latent_dim)
+                self.post_logvar = nn.Linear(hidden_size + self.posterior_y_dim, latent_dim)
 
             # Project z back to hidden_size
             self.z_proj = nn.Linear(latent_dim, hidden_size)
 
     def reparameterize(self, mu, logvar):
-        std = torch.exp(0.5 * logvar)
+        std = torch.exp(0.5 * logvar) * self.noise_scale
         eps = torch.randn_like(std)
         return mu + eps * std
 
@@ -145,6 +156,7 @@ class VariationalLayer(nn.Module):
         return z, mu, logvar
 
     def sample_posterior(self, x, y):
+        assert not self.no_posterior, "this layer was built with no_posterior=True"
         B, N, D1 = x.shape
         _, _, D2 = y.shape
         assert N == y.shape[1], "Sequence length mismatch between x and y"
@@ -280,7 +292,8 @@ class GenerativeRecursiveReasoningModelInner(nn.Module):
             use_mlp=self.config.use_mlp_sampler,
             fix_mu=self.config.fix_mu,
             fix_std=self.config.fix_std,
-            posterior_y_dim=posterior_y_dim
+            posterior_y_dim=posterior_y_dim,
+            no_posterior=self.config.no_posterior
         )
 
         self.puzzle_emb_len = -(self.config.puzzle_emb_ndim // -self.config.hidden_size)  if self.config.puzzle_emb_len == 0 else self.config.puzzle_emb_len  # ceil div
@@ -417,6 +430,7 @@ class GenerativeRecursiveReasoningModelInner(nn.Module):
 
         # Forward iterations
         z_H, z_L = carry.z_H, carry.z_L
+        sigma_mid = []  # mean prior sigma per intermediate injection (only filled if config.log_sigma)
         # H_cycles-1 without grad
         with torch.no_grad():
             for _H_step in range(self.config.H_cycles-1):
@@ -428,14 +442,16 @@ class GenerativeRecursiveReasoningModelInner(nn.Module):
                 puzzle_emb = z_H[:, :self.puzzle_emb_len]
                 h_t = z_H[:, self.puzzle_emb_len:]
 
-                if self.training:
+                if self.training and not self.config.no_posterior:
                     if self.config.use_patchify:
                         y_tar = self._get_label_embedding(batch["labels"])
                     else:
                         y_tar = F.one_hot(batch["labels"].clamp(min=0).long(), num_classes=self.config.vocab_size).to(torch.float32)
                     z, _, _ = self.variational.sample_posterior(h_t, y_tar)
                 else:
-                    z, _, _ = self.variational.sample_prior(h_t)
+                    z, _, lv_mid = self.variational.sample_prior(h_t)
+                    if self.config.log_sigma:
+                        sigma_mid.append(torch.exp(0.5 * lv_mid.float()).mean(dim=(1, 2)))
                 # Decode: condition h_t on z (per-token z)
                 B, N, _ = z.shape
                 z_flat = z.reshape(B * N, -1)  # (B*N, latent_dim)
@@ -458,8 +474,10 @@ class GenerativeRecursiveReasoningModelInner(nn.Module):
         z_pred, prior_mu, prior_logvar = self.variational.sample_prior(sample_in)
         vae_outputs['prior_mu'] = prior_mu
         vae_outputs['prior_logvar'] = prior_logvar
+        if len(sigma_mid) > 0:
+            vae_outputs['sigma_mid'] = torch.stack(sigma_mid, dim=1)  # (B, H_cycles-1)
 
-        if self.training:
+        if self.training and not self.config.no_posterior:
             # Sample from posterior q(z|h_T, y_tar)
             if self.config.use_patchify:
                 y_tar = self._get_label_embedding(batch["labels"])
