@@ -37,6 +37,10 @@ class NQueens:
         super().__init__()
         self.pass_Ks = pass_Ks
         self.aggregated_voting = aggregated_voting
+        # Optional: set SAVE_MAJORITY_PREDS=<tag> to save the majority-vote prediction of every puzzle
+        # (single-GPU evaluation: with several ranks only rank 0's share would be saved).
+        self._save_tag = os.environ.get("SAVE_MAJORITY_PREDS", "")
+        self._maj_inputs, self._maj_preds = [], []
 
         # Accumulators for counts (computed on-the-fly)
         self._exact_correct = [0.0 for _ in range(len(self.pass_Ks))]
@@ -67,6 +71,7 @@ class NQueens:
         self._total_puzzles = 0
         self._correctness_counts = [0 for _ in range(101)]
         self._total_unique_samples = 0
+        self._maj_inputs, self._maj_preds = [], []
         # Best-of-N metrics (value network)
         self._best_of_n_exact = 0.0
         self._best_of_n_token = 0.0
@@ -136,6 +141,10 @@ class NQueens:
             if sorted_preds:
                 majority_pred_hash, (majority_count, _) = sorted_preds[0]
                 majority_exact, majority_token_acc = pred_examples[majority_pred_hash]
+                if self._save_tag:
+                    s_idx = next(j for j in range(num_samples) if all_preds_hash[j][puzzle_idx] == majority_pred_hash)
+                    self._maj_inputs.append(batch["inputs"][puzzle_idx].cpu().numpy())
+                    self._maj_preds.append(batch_samples[s_idx]["preds"][puzzle_idx].cpu().numpy())
 
                 if majority_exact:
                     self._majority_exact_correct += 1
@@ -289,6 +298,10 @@ class NQueens:
                 results[f"NQueens/majority_exact_{num_sol}sol"] = acc
                 results[f"NQueens/answer_coverage_{num_sol}sol"] = avg_coverage
                 results[f"NQueens/count_{num_sol}sol"] = total
+
+        if save_path is not None and self._save_tag and len(self._maj_preds) > 0:
+            np.save(os.path.join(save_path, f"majority_{self._save_tag}_inputs.npy"), np.stack(self._maj_inputs))
+            np.save(os.path.join(save_path, f"majority_{self._save_tag}_preds.npy"), np.stack(self._maj_preds))
 
         # Save results if path provided
         if save_path is not None:

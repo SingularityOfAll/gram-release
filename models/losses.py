@@ -121,6 +121,14 @@ class ACTLossHead(nn.Module):
                 "steps":          torch.where(valid_metrics, new_carry.steps, 0).sum(),
             }
 
+            # Mean prior sigma per sample (final injection; intermediate ones if log_sigma is on)
+            if "prior_logvar" in outputs:
+                sigma = torch.exp(0.5 * outputs["prior_logvar"].detach().float()).mean(dim=(1, 2))
+                metrics["prior_sigma"] = torch.where(valid_metrics, sigma, 0).sum()
+            if "sigma_mid" in outputs:
+                for i in range(outputs["sigma_mid"].shape[1]):
+                    metrics[f"prior_sigma_mid{i}"] = torch.where(valid_metrics, outputs["sigma_mid"][:, i], 0).sum()
+
         # Losses
         lm_loss = (self.loss_fn(outputs["logits"], labels, ignore_index=IGNORE_LABEL_ID, valid_mask=mask) / loss_divisor).sum()
         q_halt_loss = F.binary_cross_entropy_with_logits(outputs["q_halt_logits"], seq_is_correct.to(outputs["q_halt_logits"].dtype), reduction="sum")
