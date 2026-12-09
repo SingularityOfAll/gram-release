@@ -23,3 +23,9 @@ Add a new entry in the same commit as any code change.
 - Monitoring: the authors' scripts use evaluators="[]" for N-Queens 8, graph coloring 8 and Sudoku-Extreme, and so do I. In-training test metrics come from the loss head (EMA weights, 16 steps, N = 1). exact_accuracy is validity-based; for N-Queens it does not check that the given queens are kept
 - The loss head picks the task from the data path (nqueen, graph-coloring, sudoku), so keep those substrings in dataset directory names
 - Measured on a T4 at batch 96 in short tests: N-Queens about 1.3 s/step, graph coloring about 0.8 s/step (proposal assumed 2.0). Hour estimates are to be revised after the Stage 0 pilot
+
+## Dec 6-9 completion notebook
+- Sudoku-Extreme 1k x 1000-aug is built through `tools/dec8_seeded_run.py` (seed 42); the upstream builder itself is unchanged.
+- All dataset builds run with `PYTHONHASHSEED=0`, because the N-Queens builder iterates a Python set of bytes and the row order depends on the hash seed.
+- A4 check reads W&B train metrics (`train/kl_loss`), not the eval dict. `train/prior_sigma` is logged sparsely in both core and A4
+  (non-zero at 1 of 20 logged points in the 2-epoch smoke run), so the check requires "finite and positive at least once".
